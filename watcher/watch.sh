@@ -51,19 +51,31 @@ lookup() {
 cmd_specialties() {
   COLUMNS=300 uv run medichaser.py list-filters specialties 2>/dev/null \
     | grep -oP 'medichaser - INFO - \K\d+ - .+?(?=\s+medichaser\.py:)' \
-    | { [[ -n "$1" ]] && grep -i -- "$1" || cat; }
+    | { if [[ -n "$1" ]]; then grep -i -- "$1"; else cat; fi; }
 }
 
 cmd_regions() {
   COLUMNS=300 uv run medichaser.py list-filters regions 2>/dev/null \
     | grep -oP 'medichaser - INFO - \K\d+ - .+?(?=\s+medichaser\.py:)' \
-    | { [[ -n "$1" ]] && grep -i -- "$1" || cat; }
+    | { if [[ -n "$1" ]]; then grep -i -- "$1"; else cat; fi; }
 }
 
 cmd_add() {
   local name="$1" specialty_q="$2" region_q="$3" days="$4" interval="${5:-15}"
   if [[ -z "$name" || -z "$specialty_q" || -z "$region_q" || -z "$days" ]]; then
     echo "Usage: ./watch.sh add <name> <specialty> <region> <days> [interval_minutes]" >&2
+    exit 1
+  fi
+  # name ends up in file paths and systemd unit names; days ends up
+  # unquoted inside the generated wrapper script's `date` call. Both need
+  # to be restricted, or a stray character breaks or escapes the generated
+  # script instead of producing a clear error.
+  if ! [[ "$name" =~ ^[a-zA-Z0-9_-]+$ ]]; then
+    echo "ERROR: name must contain only letters, digits, '_' or '-' (got: '$name')" >&2
+    exit 1
+  fi
+  if ! [[ "$days" =~ ^[0-9]+$ ]]; then
+    echo "ERROR: days must be a number (got: '$days')" >&2
     exit 1
   fi
   if ! [[ "$interval" =~ ^[0-9]+$ ]]; then

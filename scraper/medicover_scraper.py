@@ -138,8 +138,14 @@ def fetch_one(session: requests.Session, doctor_id: str, url: str) -> dict | Non
             resp.raise_for_status()
             resp.encoding = "utf-8"
             time.sleep(REQUEST_DELAY_SECONDS)
-            return parse_profile(doctor_id, url, resp.text)
-        except requests.RequestException as exc:
+            profile = parse_profile(doctor_id, url, resp.text)
+            if not profile["full_name"]:
+                # Page loaded but our selectors found nothing - most likely
+                # Medicover changed its markup. Treat as a failure instead
+                # of silently saving a blank record.
+                raise ValueError("parsed profile has no name, selectors may be stale")
+            return profile
+        except (requests.RequestException, ValueError) as exc:
             last_error = str(exc)
             time.sleep(1 * attempt)
     print(f"  [!] failed {doctor_id} ({url}): {last_error}", flush=True)
