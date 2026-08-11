@@ -156,3 +156,35 @@ previous poll, not all-time history, so a slot that appears, gets booked,
 and reappears later correctly triggers a new notification. The daily 08:00
 restart means any still-open slot gets at most one repeat notification per
 day, not continuous spam.
+
+## 9. Troubleshooting: notifications suddenly stop
+
+medichaser logs in once with SMS MFA and then silently refreshes its access
+token from then on - but that refresh token isn't valid forever. If
+Medicover revokes or expires it (password change, months of inactivity,
+etc.), medichaser needs to do a full interactive login again, which needs
+an MFA code typed into a live terminal. A systemd service has no terminal,
+so instead of hanging it fails fast, and `medichaser-<name>.service` starts
+crash-looping.
+
+**Symptom:** a watcher that was working stops sending notifications.
+
+**Diagnose:** `medi logs <name>` - look for `Refresh token is invalid or
+expired` or `MFA code must be 6 digits.` instead of normal appointment
+output. (Since 2026-08, the service also self-limits to a handful of
+restart attempts within 10 minutes instead of retrying forever - see
+`StartLimitIntervalSec`/`StartLimitBurst` in `watch.sh` - so it won't hammer
+Medicover's login endpoint indefinitely while you're not looking.)
+
+**Fix:** SSH in and redo the interactive login by hand, same as the first
+time:
+
+```bash
+cd ~/medichaser
+uv run medichaser.py find-appointment -r 200 -s 192 -f 2026-01-01 -e 2026-01-02
+```
+
+(any valid region/specialty/date args work - this is just to trigger the
+login flow) and enter the MFA code when prompted. Once the new token is
+saved, existing watchers pick it up on their next restart - no need to
+recreate them with `medi remove`/`medi add`.

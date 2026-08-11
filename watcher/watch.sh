@@ -110,6 +110,12 @@ EOF
 Description=Medichaser watcher: ${name}
 After=network-online.target
 Wants=network-online.target
+# If the Medicover refresh token expires, medichaser can't complete the
+# interactive MFA login without a terminal and crashes - cap the restart
+# storm here instead of hammering Medicover's login endpoint every 30s
+# forever. The daily restart timer below still gets one clean attempt/day.
+StartLimitIntervalSec=600
+StartLimitBurst=5
 
 [Service]
 Type=simple
@@ -129,6 +135,9 @@ Description=Daily restart of medichaser watcher: ${name}
 
 [Service]
 Type=oneshot
+# reset-failed first in case the watcher hit StartLimitBurst since the last
+# restart - otherwise a plain "restart" on a start-limit-hit unit is a no-op.
+ExecStart=-/usr/bin/systemctl reset-failed medichaser-${name}.service
 ExecStart=/usr/bin/systemctl restart medichaser-${name}.service
 EOF
 
