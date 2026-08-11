@@ -100,6 +100,9 @@ def parse_profile(doctor_id: str, url: str, html: str) -> dict:
         if digits:
             rating_count = int(digits.group())
 
+    # Star rating isn't in the DOM as plain text, only as a JS call in an
+    # inline <script> tag, so this is parsed out of the raw HTML instead
+    # of via BeautifulSoup like everything else above.
     rating_stars = None
     star_match = re.search(
         rf'js-star-dd?{doctor_id}[^"]*".*?parseFloat\(([\d.]+)\*STARS_MAX_COUNT\)',
@@ -123,11 +126,12 @@ def parse_profile(doctor_id: str, url: str, html: str) -> dict:
 
 
 def fetch_one(session: requests.Session, doctor_id: str, url: str) -> dict | None:
-    last_error = None
+    last_error = "max retries exceeded"
     for attempt in range(1, MAX_RETRIES + 1):
         try:
             resp = session.get(url, headers=HEADERS, timeout=REQUEST_TIMEOUT_SECONDS)
             if resp.status_code == 429:
+                last_error = "rate limited (429)"
                 wait = 2**attempt
                 time.sleep(wait)
                 continue
@@ -136,9 +140,9 @@ def fetch_one(session: requests.Session, doctor_id: str, url: str) -> dict | Non
             time.sleep(REQUEST_DELAY_SECONDS)
             return parse_profile(doctor_id, url, resp.text)
         except requests.RequestException as exc:
-            last_error = exc
+            last_error = str(exc)
             time.sleep(1 * attempt)
-    print(f"  [!] failed {doctor_id} ({url}): {last_error}")
+    print(f"  [!] failed {doctor_id} ({url}): {last_error}", flush=True)
     return None
 
 
@@ -159,17 +163,18 @@ def save_all(results_by_id: dict[str, dict]) -> None:
 
 def main() -> None:
     session = requests.Session()
-    print("Fetching Sitemap.Doctors.xml...")
+    print("Fetching Sitemap.Doctors.xml...", flush=True)
     all_doctors = fetch_doctor_list(session)
-    print(f"Found {len(all_doctors)} doctors in the sitemap.")
+    print(f"Found {len(all_doctors)} doctors in the sitemap.", flush=True)
 
     results_by_id = load_existing()
-    print(f"Already saved from a previous run: {len(results_by_id)}")
+    print(f"Already saved from a previous run: {len(results_by_id)}", flush=True)
 
     todo = [d for d in all_doctors if d["id"] not in results_by_id]
-    print(f"To fetch: {len(todo)}")
+    print(f"To fetch: {len(todo)}", flush=True)
 
     done_count = 0
+    progress_every = 20
     checkpoint_every = 50
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
@@ -181,12 +186,17 @@ def main() -> None:
             done_count += 1
             if result:
                 results_by_id[result["id"]] = result
+            if done_count % progress_every == 0 or done_count == len(todo):
+                print(
+                    f"Scraping in progress, scraped {done_count}/{len(todo)} doctors",
+                    flush=True,
+                )
             if done_count % checkpoint_every == 0:
                 save_all(results_by_id)
-                print(f"  ...{done_count}/{len(todo)} (checkpoint saved)")
+                print("  (checkpoint saved)", flush=True)
 
     save_all(results_by_id)
-    print(f"Done. Saved {len(results_by_id)} doctors to {OUTPUT_PATH}")
+    print(f"Done. Saved {len(results_by_id)} doctors to {OUTPUT_PATH}", flush=True)
 
 
 if __name__ == "__main__":

@@ -16,7 +16,6 @@ __pycache__/
 
 # Scraped dataset - personal use only, never published (see scraper/README.md)
 scraper/medicover_doctors.json
-scraper/medicover_lekarze.json
 
 # Generated per-watcher scripts (created by watch.sh on the actual host)
 watcher/medichaser/run_*.sh

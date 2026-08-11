@@ -12,6 +12,7 @@
 #   ./watch.sh remove <name>                 - stop and delete a watcher
 set -e
 cd "$HOME/medichaser"
+# Put uv on PATH regardless of caller (systemd services don't source ~/.bashrc).
 source "$HOME/.local/bin/env"
 
 lookup() {
@@ -21,6 +22,13 @@ lookup() {
     echo "$query"
     return
   fi
+  # COLUMNS=300 stops medichaser's logger from wrapping/truncating long
+  # names, which would otherwise break the grep below.
+  # The grep parses medichaser's own log line format ("... - INFO - ID -
+  # name ... medichaser.py:LINE") to pull out "ID - name" pairs. This is
+  # coupled to medichaser's internals, not a stable interface - if a
+  # future upstream pull changes its logging format, this silently stops
+  # matching (you'll see "no results", not an error).
   local matches
   matches=$(COLUMNS=300 uv run medichaser.py list-filters "$field" 2>/dev/null \
     | grep -oP 'medichaser - INFO - \K\d+ - .+?(?=\s+medichaser\.py:)' \
@@ -39,6 +47,7 @@ lookup() {
   echo "$matches" | cut -d' ' -f1
 }
 
+# Same log-parsing approach as lookup() above, see the comment there.
 cmd_specialties() {
   COLUMNS=300 uv run medichaser.py list-filters specialties 2>/dev/null \
     | grep -oP 'medichaser - INFO - \K\d+ - .+?(?=\s+medichaser\.py:)' \
