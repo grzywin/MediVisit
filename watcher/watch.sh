@@ -182,6 +182,9 @@ cmd_remove() {
              "/etc/systemd/system/medichaser-${name}-restart.timer"
   rm -f "$HOME/medichaser/run_${name}.sh"
   sudo systemctl daemon-reload
+  # stop kills the process with SIGTERM, which usually exits non-zero and
+  # leaves the now-deleted unit stuck in systemd's "failed" list forever.
+  sudo systemctl reset-failed "medichaser-${name}.service" 2>/dev/null || true
   echo "Removed watcher '${name}'."
 }
 
